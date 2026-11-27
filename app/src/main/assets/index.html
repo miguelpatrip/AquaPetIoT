@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AquaPet IoT</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background: linear-gradient(180deg, #e0f7fa 0%, #f8f9fa 45%);
+            min-height: 100vh;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+        .header-pet {
+            background: linear-gradient(135deg, #0097a7, #00bcd4);
+            border-bottom-left-radius: 24px;
+            border-bottom-right-radius: 24px;
+        }
+        .tank-wrapper {
+            position: relative;
+            width: 170px;
+            height: 210px;
+            margin: 0 auto;
+            border: 5px solid #37474f;
+            border-top: none;
+            border-radius: 0 0 28px 28px;
+            background: #eceff1;
+            overflow: hidden;
+            box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.12);
+        }
+        .water-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 85%;
+            background: linear-gradient(180deg, #4dd0e1 0%, #0288d1 100%);
+            transition: height 0.7s ease-in-out, background 0.5s ease;
+        }
+        .water-fill.low {
+            background: linear-gradient(180deg, #ffd54f 0%, #fb8c00 100%);
+        }
+        .water-fill.critical {
+            background: linear-gradient(180deg, #ef5350 0%, #c62828 100%);
+            animation: pulseWater 1.2s infinite;
+        }
+        .water-wave {
+            position: absolute;
+            top: -10px;
+            left: -50%;
+            width: 200%;
+            height: 20px;
+            background: rgba(255, 255, 255, 0.35);
+            border-radius: 45%;
+            animation: waveMove 3.5s infinite linear;
+        }
+        .tank-percent {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 2rem;
+            font-weight: 800;
+            color: #263238;
+            text-shadow: 0 1px 4px rgba(255, 255, 255, 0.85);
+            z-index: 2;
+        }
+        .pet-avatar {
+            font-size: 3.4rem;
+            line-height: 1;
+            transition: transform 0.3s ease;
+        }
+        .pet-avatar.alert-bounce {
+            animation: bouncePet 0.8s infinite;
+        }
+        @keyframes waveMove {
+            0% { transform: translateX(0) rotate(0deg); }
+            100% { transform: translateX(25%) rotate(360deg); }
+        }
+        @keyframes pulseWater {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.72; }
+        }
+        @keyframes bouncePet {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-6px); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header-pet text-white p-3 shadow-sm mb-3">
+        <div class="d-flex justify-content-between align-items-center">
+            <div>
+                <h4 class="mb-0 fw-bold">🐾 AquaPet IoT</h4>
+                <small class="opacity-75">Fuente Inteligente de Agua</small>
+            </div>
+            <span class="badge bg-warning text-dark rounded-pill px-3 py-2">
+                Modo Simulación
+            </span>
+        </div>
+    </div>
+
+    <div class="container pb-4">
+        <ul class="nav nav-pills nav-fill bg-white p-1 rounded-pill shadow-sm mb-3">
+            <li class="nav-item">
+                <button class="nav-link active rounded-pill" data-bs-toggle="pill" data-bs-target="#pantalla-monitor">
+                    💧 Tanque
+                </button>
+            </li>
+            <li class="nav-item">
+                <button class="nav-link rounded-pill" data-bs-toggle="pill" data-bs-target="#pantalla-config">
+                    ⚙️ Ajustes e Historial
+                </button>
+            </li>
+        </ul>
+
+        <div id="alerta-agua" class="alert alert-danger d-none shadow-sm rounded-4" role="alert">
+            <strong>🚨 ¡Nivel de agua bajo!</strong> <span id="texto-alerta">Tu mascota necesita recarga pronto.</span>
+        </div>
+
+        <div class="tab-content">
+            <!-- PANTALLA 1: MONITOR DEL TANQUE -->
+            <div class="tab-pane fade show active" id="pantalla-monitor">
+                <div class="card border-0 shadow-sm rounded-4 mb-3">
+                    <div class="card-body text-center">
+                        <div class="d-flex align-items-center justify-content-center gap-3 mb-3">
+                            <div id="pet-icon" class="pet-avatar">🐶</div>
+                            <div class="text-start">
+                                <h5 class="mb-0 fw-bold" id="nombre-mascota-label">Max</h5>
+                                <span id="mensaje-mascota" class="badge bg-success">Hidratado y feliz</span>
+                            </div>
+                        </div>
+
+                        <div class="tank-wrapper mb-3">
+                            <div id="water-fill" class="water-fill">
+                                <div class="water-wave"></div>
+                            </div>
+                            <div id="tank-percent" class="tank-percent">85%</div>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <div class="p-2 bg-light rounded-3">
+                                    <small class="text-muted d-block">Volumen aprox.</small>
+                                    <strong id="val-ml" class="fs-5 text-primary">1700 ml</strong>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2 bg-light rounded-3">
+                                    <small class="text-muted d-block">Bomba de fuente</small>
+                                    <strong id="val-bomba" class="fs-5 text-success">ACTIVA</strong>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-outline-primary rounded-pill fw-semibold" onclick="simularConsumo()">
+                                👅 Simular que la mascota bebe (-15%)
+                            </button>
+                            <div class="row g-2">
+                                <div class="col-6">
+                                    <button class="btn btn-info text-white w-100 rounded-pill fw-semibold" onclick="recargarTanque()">
+                                        💧 Rellenar (100%)
+                                    </button>
+                                </div>
+                                <div class="col-6">
+                                    <button class="btn btn-dark w-100 rounded-pill fw-semibold" onclick="alternarBomba()">
+                                        ⚡ Bomba ON/OFF
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm rounded-4">
+                    <div class="card-body d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong class="d-block">Consumo automático (Demo)</strong>
+                            <small class="text-muted">Baja 5% cada 3 seg para probar alertas</small>
+                        </div>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="switch-auto" onchange="toggleAutoConsumo()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANTALLA 2: AJUSTES E HISTORIAL -->
+            <div class="tab-pane fade" id="pantalla-config">
+                <div class="card border-0 shadow-sm rounded-4 mb-3">
+                    <div class="card-body">
+                        <h6 class="fw-bold mb-3">🐶 Perfil y Umbral de Alerta</h6>
+                        <div class="mb-3">
+                            <label class="form-label small text-muted">Nombre de la mascota</label>
+                            <input type="text" id="input-nombre" class="form-control rounded-3" value="Max">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small text-muted">
+                                Avisar cuando el agua baje de: <strong id="label-umbral">25%</strong>
+                            </label>
+                            <input type="range" class="form-range" min="10" max="50" step="5" value="25" id="input-umbral"
+                                   oninput="document.getElementById('label-umbral').textContent = this.value + '%'">
+                        </div>
+                        <button class="btn btn-primary w-100 rounded-pill" onclick="guardarConfig()">
+                            💾 Guardar configuración
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm rounded-4">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0">📋 Registro de eventos</h6>
+                            <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="limpiarHistorial()">Limpiar</button>
+                        </div>
+                        <ul class="list-group list-group-flush small" id="lista-historial">
+                            <li class="list-group-item text-muted">Esperando lecturas del sensor simulado...</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let umbralAlerta = 25;
+        let intervaloAuto = null;
+        let alertaYaEnviada = false;
+
+        // Respaldo local para probar en el navegador desde VS Code
+        let mockWebNivel = 85;
+        let mockWebBomba = true;
+
+        function enviarACapaIoT(comando) {
+            if (typeof AndroidBridge !== "undefined") {
+                return JSON.parse(AndroidBridge.enviarComando(comando));
+            }
+            if (comando === "CONSUME_WATER") mockWebNivel = Math.max(0, mockWebNivel - 15);
+            if (comando === "CONSUME_SMALL") mockWebNivel = Math.max(0, mockWebNivel - 5);
+            if (comando === "REFILL_TANK") { mockWebNivel = 100; mockWebBomba = true; }
+            if (comando === "TOGGLE_PUMP" && mockWebNivel > 5) mockWebBomba = !mockWebBomba;
+            if (mockWebNivel <= 5) mockWebBomba = false;
+            return { status: "OK", level: mockWebNivel, ml: mockWebNivel * 20, pump: mockWebBomba, mock: true };
+        }
+
+        function actualizarUI(data, eventoTexto) {
+            const waterEl = document.getElementById("water-fill");
+            const percentEl = document.getElementById("tank-percent");
+            const mlEl = document.getElementById("val-ml");
+            const bombaEl = document.getElementById("val-bomba");
+            const alertaEl = document.getElementById("alerta-agua");
+            const petIcon = document.getElementById("pet-icon");
+            const msgMascota = document.getElementById("mensaje-mascota");
+
+            waterEl.style.height = data.level + "%";
+            percentEl.textContent = data.level + "%";
+            mlEl.textContent = data.ml + " ml";
+
+            bombaEl.textContent = data.pump ? "ACTIVA" : "DETENIDA";
+            bombaEl.className = data.pump ? "fs-5 text-success" : "fs-5 text-danger";
+
+            waterEl.classList.remove("low", "critical");
+            petIcon.classList.remove("alert-bounce");
+
+            if (data.level <= umbralAlerta) {
+                waterEl.classList.add("critical");
+                petIcon.textContent = "🥺";
+                petIcon.classList.add("alert-bounce");
+                msgMascota.textContent = "¡Tengo sed! Rellena el tanque";
+                msgMascota.className = "badge bg-danger";
+                alertaEl.classList.remove("d-none");
+
+                if (!alertaYaEnviada) {
+                    alertaYaEnviada = true;
+                    if (typeof AndroidBridge !== "undefined") {
+                        AndroidBridge.notificarAlertaBaja(data.level);
+                    }
+                    registrarEvento(`ALERTA: Nivel crítico (${data.level}%)`);
+                }
+            } else if (data.level <= 50) {
+                waterEl.classList.add("low");
+                petIcon.textContent = "🐕";
+                msgMascota.textContent = "Nivel medio de agua";
+                msgMascota.className = "badge bg-warning text-dark";
+                alertaEl.classList.add("d-none");
+                alertaYaEnviada = false;
+            } else {
+                petIcon.textContent = "🐶";
+                msgMascota.textContent = "Hidratado y feliz";
+                msgMascota.className = "badge bg-success";
+                alertaEl.classList.add("d-none");
+                alertaYaEnviada = false;
+            }
+
+            if (eventoTexto) registrarEvento(`${eventoTexto} → ${data.level}%`);
+        }
+
+        function simularConsumo() {
+            const data = enviarACapaIoT("CONSUME_WATER");
+            actualizarUI(data, "CONSUME_WATER");
+        }
+
+        function recargarTanque() {
+            const data = enviarACapaIoT("REFILL_TANK");
+            actualizarUI(data, "REFILL_TANK");
+        }
+
+        function alternarBomba() {
+            const data = enviarACapaIoT("TOGGLE_PUMP");
+            actualizarUI(data, "TOGGLE_PUMP");
+        }
+
+        function toggleAutoConsumo() {
+            const activo = document.getElementById("switch-auto").checked;
+            if (typeof AndroidBridge !== "undefined" && AndroidBridge.setAutoConsumo) {
+                AndroidBridge.setAutoConsumo(activo);
+            }
+            if (activo) {
+                intervaloAuto = setInterval(() => {
+                    const data = enviarACapaIoT("CONSUME_SMALL");
+                    actualizarUI(data, "AUTO_READ");
+                    if (data.level === 0) {
+                        document.getElementById("switch-auto").checked = false;
+                        if (typeof AndroidBridge !== "undefined" && AndroidBridge.setAutoConsumo) {
+                            AndroidBridge.setAutoConsumo(false);
+                        }
+                        clearInterval(intervaloAuto);
+                    }
+                }, 3000);
+            } else {
+                clearInterval(intervaloAuto);
+            }
+        }
+
+        function guardarConfig() {
+            const nombre = document.getElementById("input-nombre").value.trim() || "Max";
+            umbralAlerta = parseInt(document.getElementById("input-umbral").value);
+            if (typeof AndroidBridge !== "undefined" && AndroidBridge.guardarUmbral) {
+                AndroidBridge.guardarUmbral(umbralAlerta);
+            }
+            document.getElementById("nombre-mascota-label").textContent = nombre;
+            localStorage.setItem("pet_name", nombre);
+            localStorage.setItem("pet_threshold", umbralAlerta);
+            const data = enviarACapaIoT("GET_WATER_LEVEL");
+            actualizarUI(data, `CONFIG (Umbral ${umbralAlerta}%)`);
+        }
+
+        function registrarEvento(texto) {
+            const lista = document.getElementById("lista-historial");
+            if (lista.children[0]?.classList.contains("text-muted")) lista.innerHTML = "";
+            const hora = new Date().toLocaleTimeString();
+            const li = document.createElement("li");
+            li.className = "list-group-item";
+            li.textContent = `[${hora}] ${texto}`;
+            lista.prepend(li);
+        }
+
+        function limpiarHistorial() {
+            document.getElementById("lista-historial").innerHTML =
+                '<li class="list-group-item text-muted">Historial limpiado.</li>';
+        }
+
+        window.onload = () => {
+            const savedName = localStorage.getItem("pet_name");
+            const savedUmbral = localStorage.getItem("pet_threshold");
+            if (savedName) {
+                document.getElementById("nombre-mascota-label").textContent = savedName;
+                document.getElementById("input-nombre").value = savedName;
+            }
+            if (savedUmbral) {
+                umbralAlerta = parseInt(savedUmbral);
+                document.getElementById("input-umbral").value = umbralAlerta;
+                document.getElementById("label-umbral").textContent = umbralAlerta + "%";
+            }
+            const data = enviarACapaIoT("GET_WATER_LEVEL");
+            actualizarUI(data, "GET_WATER_LEVEL");
+        };
+    </script>
+</body>
+</html>
