@@ -54,6 +54,10 @@
             border-radius: 45%;
             animation: waveMove 3.5s infinite linear;
         }
+        .water-wave.paused {
+            animation-play-state: paused;
+            opacity: 0.25;
+        }
         .tank-percent {
             position: absolute;
             top: 50%;
@@ -132,7 +136,7 @@
 
                     <div class="tank-wrapper mb-3">
                         <div id="water-fill" class="water-fill">
-                            <div class="water-wave"></div>
+                            <div class="water-wave paused"></div>
                         </div>
                         <div id="tank-percent" class="tank-percent">85%</div>
                     </div>
@@ -234,6 +238,7 @@
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     let intervaloAuto = null;
+    let intervaloTimerBomba = null;
 
     function ejecutar(comando) {
         if (typeof AndroidBridge !== "undefined") {
@@ -244,13 +249,23 @@
             code: "OK_WEB_MOCK",
             message: "Vista previa en navegador",
             simulated: true,
-            data: { level: 85, ml: 1700, pumpActive: false, criticalThreshold: 20, criticalAlert: false, alertMessage: null }
+            data: {
+                level: 85,
+                ml: 1700,
+                pumpActive: false,
+                timerRemainingSec: 0,
+                criticalThreshold: 20,
+                maintenanceDays: 7,
+                criticalAlert: false,
+                alertMessage: null
+            }
         };
     }
 
     function actualizarUI(res, comandoLabel) {
         const data = res.data;
         const waterEl = document.getElementById("water-fill");
+        const waveEl = document.querySelector(".water-wave");
         const percentEl = document.getElementById("tank-percent");
         const mlEl = document.getElementById("val-ml");
         const bombaEl = document.getElementById("val-bomba");
@@ -262,8 +277,17 @@
         percentEl.textContent = data.level + "%";
         mlEl.textContent = data.ml + " ml";
 
-        bombaEl.textContent = data.pumpActive ? "ACTIVA" : "DETENIDA";
-        bombaEl.className = data.pumpActive ? "fs-5 text-success" : "fs-5 text-danger";
+        if (data.pumpActive) {
+            bombaEl.textContent = data.timerRemainingSec > 0
+                ? `ACTIVA (${data.timerRemainingSec}s)`
+                : "ACTIVA";
+            bombaEl.className = "fs-5 text-success";
+            waveEl.classList.remove("paused");
+        } else {
+            bombaEl.textContent = "DETENIDA";
+            bombaEl.className = "fs-5 text-danger";
+            waveEl.classList.add("paused");
+        }
 
         waterEl.classList.remove("low", "critical");
         petIcon.classList.remove("alert-bounce");
@@ -309,11 +333,28 @@
     }
 
     function alternarBomba() {
+        clearInterval(intervaloTimerBomba);
+        intervaloTimerBomba = null;
         actualizarUI(ejecutar("TOGGLE_PUMP"), "TOGGLE_PUMP");
     }
 
     function iniciarTemporizador() {
-        actualizarUI(ejecutar("PUMP_TIMER:10"), "PUMP_TIMER:10");
+        clearInterval(intervaloTimerBomba);
+        const res = ejecutar("PUMP_TIMER:10");
+        actualizarUI(res, "PUMP_TIMER:10");
+
+        if (res.status === "OK") {
+            intervaloTimerBomba = setInterval(() => {
+                const estado = ejecutar("GET_STATUS");
+                actualizarUI(estado, null);
+
+                if (!estado.data.pumpActive || estado.data.timerRemainingSec <= 0) {
+                    clearInterval(intervaloTimerBomba);
+                    intervaloTimerBomba = null;
+                    registrarEvento("[OK_PUMP_OFF] Temporizador finalizado → Bomba detenida automáticamente.");
+                }
+            }, 1000);
+        }
     }
 
     function toggleAutoConsumo() {
