@@ -1,158 +1,74 @@
 package com.example.aquapetiot
 
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.app.Service
-import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
+import com.example.aquapetiot.iot.WaterRepository
 
 class WaterMonitorService : Service() {
 
+    private val channelMonitorId = "aquapet_monitor_channel"
+    private val channelAlertId = "aquapet_alert_channel"
     private lateinit var repository: WaterRepository
-    private val handler = Handler(Looper.getMainLooper())
-    private val checkIntervalMs = 4000L
-
-    private val serviceChannelId = "aquapet_service_channel"
-    private val alertChannelId = "aquapet_alerts_channel"
-
-    private val serviceNotificationId = 2001
-    private val alertNotificationId = 1001
-
-    private val monitorRunnable = object : Runnable {
-        override fun run() {
-            if (repository.autoConsumoActivo) {
-                if (repository.nivelAgua > 0) {
-                    repository.consumirAgua(5)
-                    comprobarYNotificarAlerta()
-                }
-            }
-            handler.postDelayed(this, checkIntervalMs)
-        }
-    }
 
     override fun onCreate() {
         super.onCreate()
         repository = WaterRepository(this)
-        createNotificationChannels()
+        crearCanales()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val notification = createForegroundNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(
-                    serviceNotificationId,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            } else {
-                startForeground(
-                    serviceNotificationId,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-                )
-            }
-        } else {
-            startForeground(serviceNotificationId, notification)
-        }
+        val monitorNotification = NotificationCompat.Builder(this, channelMonitorId)
+            .setContentTitle("AquaPet IoT (Modo Simulación)")
+            .setContentText("Monitoreando nivel de agua: ${repository.nivelAgua}%")
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setOngoing(true)
+            .build()
 
-        handler.removeCallbacks(monitorRunnable)
-        handler.post(monitorRunnable)
+        startForeground(1, monitorNotification)
+
+        if (repository.nivelAgua <= repository.umbralAlerta && !repository.alertaNotificada) {
+            mostrarAlertaCritica(repository.nivelAgua)
+            repository.alertaNotificada = true
+        }
 
         return START_STICKY
     }
 
-    override fun onBind(intent: Intent?): IBinder? = null
+    private fun mostrarAlertaCritica(nivel: Int) {
+        val alertNotification = NotificationCompat.Builder(this, channelAlertId)
+            .setContentTitle("🚨 ¡Nivel de agua crítico!")
+            .setContentText("El tanque bajó a $nivel%. Rellena la fuente de tu mascota.")
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
 
-    override fun onDestroy() {
-        super.onDestroy()
-        handler.removeCallbacks(monitorRunnable)
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.notify(2, alertNotification)
     }
 
-    private fun createNotificationChannels() {
+    private fun crearCanales() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-
-            val serviceChannel = NotificationChannel(
-                serviceChannelId,
-                "Monitoreo en Segundo Plano",
+            val manager = getSystemService(NotificationManager::class.java)
+            val monitorChannel = NotificationChannel(
+                channelMonitorId,
+                "Monitoreo AquaPet",
                 NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "Mantiene activo el monitoreo de la fuente AquaPet"
-            }
-
+            )
             val alertChannel = NotificationChannel(
-                alertChannelId,
-                "Alertas AquaPet",
+                channelAlertId,
+                "Alertas Críticas AquaPet",
                 NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notificaciones de nivel bajo de agua en la fuente AquaPet"
-            }
-
-            manager.createNotificationChannel(serviceChannel)
+            )
+            manager.createNotificationChannel(monitorChannel)
             manager.createNotificationChannel(alertChannel)
         }
     }
 
-    private fun createForegroundNotification(): Notification {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        return NotificationCompat.Builder(this, serviceChannelId)
-            .setContentTitle("🐾 AquaPet IoT Activo")
-            .setContentText("Monitoreando el nivel de agua en segundo plano...")
-            .setSmallIcon(android.R.drawable.ic_menu_info_details)
-            .setContentIntent(pendingIntent)
-            .setOngoing(true)
-            .build()
-    }
-
-    fun comprobarYNotificarAlerta() {
-        val nivel = repository.nivelAgua
-        if (nivel <= repository.umbralAlerta && !repository.alertaNotificada) {
-            repository.alertaNotificada = true
-            lanzarNotificacionAlerta(nivel)
-        }
-    }
-
-    private fun lanzarNotificacionAlerta(nivel: Int) {
-        val intent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this,
-            0,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = NotificationCompat.Builder(this, alertChannelId)
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentTitle("🚨 ¡Alerta AquaPet!")
-            .setContentText("El tanque de agua bajó a $nivel%. Abre la app para rellenar la fuente.")
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-
-        try {
-            NotificationManagerCompat.from(this).notify(alertNotificationId, builder.build())
-        } catch (_: SecurityException) {
-        }
-    }
+    override fun onBind(intent: Intent?): IBinder? = null
 }
