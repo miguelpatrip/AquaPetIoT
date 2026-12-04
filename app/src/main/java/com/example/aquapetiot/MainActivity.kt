@@ -1,44 +1,24 @@
 package com.example.aquapetiot
 
-import android.Manifest
 import android.annotation.SuppressLint
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
+import com.example.aquapetiot.data.AquaPetDbHelper
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var iotService: IoTMockService
-
-    private val requestPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { isGranted: Boolean ->
-        if (isGranted) {
-            iniciarServicioSegundoPlano()
-        } else {
-            Toast.makeText(
-                this,
-                "Permiso denegado. Las alertas en segundo plano podrían no funcionar.",
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
+    private val iotService = IoTMockService()
+    private lateinit var dbHelper: AquaPetDbHelper
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        iotService = IoTMockService(this)
-
-        solicitarPermisosEIniciarServicio()
+        dbHelper = AquaPetDbHelper(this)
 
         val webView: WebView = findViewById(R.id.webView)
         webView.settings.javaScriptEnabled = true
@@ -51,58 +31,51 @@ class MainActivity : AppCompatActivity() {
         webView.loadUrl("file:///android_asset/index.html")
     }
 
-    private fun solicitarPermisosEIniciarServicio() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(
-                    this,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-            ) {
-                iniciarServicioSegundoPlano()
-            } else {
-                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        } else {
-            iniciarServicioSegundoPlano()
-        }
-    }
-
-    private fun iniciarServicioSegundoPlano() {
-        val serviceIntent = Intent(this, WaterMonitorService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
-        } else {
-            startService(serviceIntent)
-        }
-    }
-
     inner class WebAppInterface {
         @JavascriptInterface
         fun enviarComando(comando: String): String {
-            val res = iotService.ejecutarComando(comando)
-            if (comando == "CONSUME_WATER" || comando == "CONSUME_SMALL") {
-                val nivel = iotService.repository.nivelAgua
-                if (nivel <= iotService.repository.umbralAlerta && !iotService.repository.alertaNotificada) {
-                    val serviceIntent = Intent(this@MainActivity, WaterMonitorService::class.java)
-                    startService(serviceIntent)
-                }
-            }
-            return res
+            return iotService.ejecutarComando(comando)
         }
 
         @JavascriptInterface
         fun notificarAlertaBaja(nivel: Int) {
-            // Manejado a nivel de servicio y persistencia
+            runOnUiThread {
+                Toast.makeText(
+                    this@MainActivity,
+                    "¡Alerta AquaPet! El tanque bajó a $nivel%. Rellena la fuente.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
 
         @JavascriptInterface
-        fun guardarUmbral(umbral: Int) {
-            iotService.repository.umbralAlerta = umbral
+        fun guardarConfiguracion(nombre: String, umbral: Int, diasMantenimiento: Int): String {
+            return dbHelper.guardarConfiguracion(nombre, umbral, diasMantenimiento)
         }
 
         @JavascriptInterface
-        fun setAutoConsumo(activo: Boolean) {
-            iotService.repository.autoConsumoActivo = activo
+        fun obtenerConfiguracion(): String {
+            return dbHelper.obtenerConfiguracionJson()
+        }
+
+        @JavascriptInterface
+        fun registrarRecambio(): String {
+            return dbHelper.registrarRecambioAgua()
+        }
+
+        @JavascriptInterface
+        fun guardarEvento(comando: String, nivel: Int, estado: String, detalle: String) {
+            dbHelper.insertarEvento(comando, nivel, estado, detalle)
+        }
+
+        @JavascriptInterface
+        fun obtenerHistorial(): String {
+            return dbHelper.obtenerHistorialJson()
+        }
+
+        @JavascriptInterface
+        fun limpiarHistorialDb() {
+            dbHelper.limpiarHistorial()
         }
     }
 }
